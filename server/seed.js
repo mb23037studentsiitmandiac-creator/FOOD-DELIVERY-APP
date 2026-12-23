@@ -147,7 +147,7 @@ seedRestaurants();
 
 // ===== Admin user (upsert with role) =====
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@foodkart.com";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "Admin#2026!Fk";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
 
 const existingAdmin = db.prepare(
   "SELECT id FROM users WHERE lower(email) = lower(?)"
