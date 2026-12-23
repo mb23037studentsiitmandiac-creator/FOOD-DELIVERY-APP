@@ -33,7 +33,11 @@ function publicUser(row) {
 // POST /api/auth/signup
 router.post("/signup", async (req, res) => {
   try {
-    const { name, email, phone, password, role } = req.body || {};
+    const {
+      name, email, phone, password, role,
+      vehicle_type, vehicle_number, profile_image
+    } = req.body || {};
+
     if (!name || !email || !password) {
       return res.status(400).json({ error: "Name, email and password are required" });
     }
@@ -41,7 +45,8 @@ router.post("/signup", async (req, res) => {
       return res.status(400).json({ error: "Password must be at least 6 characters" });
     }
 
-    const allowedRoles = ["customer", "owner"];
+    // Allow customer, owner, and rider to sign up
+    const allowedRoles = ["customer", "owner", "rider"];
     const chosenRole = allowedRoles.includes(role) ? role : "customer";
 
     const existing = db.prepare("SELECT id FROM users WHERE lower(email) = lower(?)").get(email);
@@ -53,9 +58,20 @@ router.post("/signup", async (req, res) => {
     const isAdmin = chosenRole === "admin" ? 1 : 0;
 
     const info = db.prepare(
-      `INSERT INTO users (name, email, phone, password, role, is_admin)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(name, email, phone || null, hash, chosenRole, isAdmin);
+      `INSERT INTO users
+       (name, email, phone, password, role, is_admin, vehicle_type, vehicle_number, profile_image)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      name,
+      email,
+      phone || null,
+      hash,
+      chosenRole,
+      isAdmin,
+      vehicle_type || null,
+      vehicle_number || null,
+      profile_image || null
+    );
 
     const row = db.prepare("SELECT * FROM users WHERE id = ?").get(info.lastInsertRowid);
     const token = signToken(row);
@@ -86,7 +102,7 @@ router.post("/login", async (req, res) => {
 
     const role = user.role || "customer";
 
-    // If caller explicitly asks for a specific role (e.g. owner dashboard), enforce it strictly
+    // If caller asks for a specific role (owner/rider/admin dashboard), enforce it
     if (expectedRole) {
       const matches =
         expectedRole === "admin"
@@ -98,8 +114,7 @@ router.post("/login", async (req, res) => {
         });
       }
     } else {
-      // Default (customer login) MUST reject owner accounts so they cannot log in as customers.
-      // Admin and Rider are allowed to authenticate here; frontend redirects them to their dashboards.
+      // Default customer login: block owner so they can't login as customer
       if (role === "owner") {
         return res.status(403).json({
           error: "This email is registered as a Restaurant Owner. Please log in from the Owner page."

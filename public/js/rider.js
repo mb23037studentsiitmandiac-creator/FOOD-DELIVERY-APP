@@ -94,7 +94,11 @@ $("riderLoginForm").addEventListener("submit", async (e) => {
   const email = $("riderEmail").value.trim();
   const password = $("riderPassword").value;
   try {
-    const res = await api("/auth/login", { method: "POST", body: { email, password } });
+    // Pass expectedRole: "rider" so backend enforces rider role
+    const res = await api("/auth/login", {
+      method: "POST",
+      body: { email, password, expectedRole: "rider" }
+    });
     if (res.user.role !== "rider") {
       showToast("Not a rider account", 2200);
       return;
