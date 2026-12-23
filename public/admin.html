@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodKart · Admin Panel</title>
+  <link rel="stylesheet" href="css/admin.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <div class="admin-auth" id="adminAuth">
+    <div class="admin-auth-card">
+      <div class="admin-logo">
+        <i class="fas fa-utensils"></i>
+        <span>Food<em>Kart</em> Admin</span>
+      </div>
+      <p class="admin-tag">Sign in with your admin account</p>
+      <form id="adminLoginForm">
+        <div class="field">
+          <i class="fas fa-envelope"></i>
+          <input type="email" id="adminEmail" placeholder="Admin email" required />
+        </div>
+        <div class="field">
+          <i class="fas fa-lock"></i>
+          <input type="password" id="adminPassword" placeholder="Password" required />
+        </div>
+        <button type="submit" class="admin-btn">Sign In</button>
+      </form>
+      <p class="admin-hint">Default: admin@foodkart.com / admin123</p>
+    </div>
+  </div>
+
+  <div class="admin-shell hidden" id="adminShell">
+    <aside class="admin-sidebar">
+      <div class="sidebar-brand">
+        <i class="fas fa-utensils"></i>
+        <span>Food<em>Kart</em></span>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="dashboard">
+          <i class="fas fa-chart-line"></i> Dashboard
+        </button>
+        <button class="nav-item" data-tab="orders">
+          <i class="fas fa-receipt"></i> Orders
+        </button>
+        <button class="nav-item" data-tab="restaurants">
+          <i class="fas fa-store"></i> Restaurants
+        </button>
+        <button class="nav-item" data-tab="coupons">
+          <i class="fas fa-ticket-alt"></i> Coupons
+        </button>
+        <button class="nav-item" data-tab="users">
+          <i class="fas fa-users"></i> Users
+        </button>
+        <button class="nav-item" data-tab="analytics">
+          <i class="fas fa-chart-pie"></i> Analytics
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="admin-me">
+          <i class="fas fa-user-shield"></i>
+          <span id="adminName">Admin</span>
+        </div>
+        <button id="adminLogout" class="logout-btn">
+          <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <!-- DASHBOARD -->
+      <section class="admin-section" id="tab-dashboard">
+        <header class="section-header">
+          <h1>Dashboard</h1>
+          <button class="refresh-btn" id="refreshStatsBtn"><i class="fas fa-sync-alt"></i> Refresh</button>
+        </header>
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="status-breakdown" id="statusBreakdown"></div>
+      </section>
+
+      <!-- ORDERS -->
+      <section class="admin-section hidden" id="tab-orders">
+        <header class="section-header">
+          <h1>Orders</h1>
+          <div class="order-filters">
+            <button class="filter-pill active" data-status="all">All</button>
+            <button class="filter-pill" data-status="placed">Placed</button>
+            <button class="filter-pill" data-status="confirmed">Confirmed</button>
+            <button class="filter-pill" data-status="preparing">Preparing</button>
+            <button class="filter-pill" data-status="ontheway">On the way</button>
+            <button class="filter-pill" data-status="delivered">Delivered</button>
+          </div>
+        </header>
+        <div class="orders-grid" id="adminOrdersList"></div>
+      </section>
+
+      <!-- RESTAURANTS -->
+      <section class="admin-section hidden" id="tab-restaurants">
+        <header class="section-header">
+          <h1>Restaurants</h1>
+          <button class="primary-btn" id="addRestaurantBtn">
+            <i class="fas fa-plus"></i> Add Restaurant
+          </button>
+        </header>
+        <div class="restaurants-table" id="adminRestaurantsList"></div>
+      </section>
+
+      <!-- COUPONS -->
+      <section class="admin-section hidden" id="tab-coupons">
+        <header class="section-header">
+          <h1>Coupons</h1>
+          <button class="primary-btn" id="addCouponBtn">
+            <i class="fas fa-plus"></i> Add Coupon
+          </button>
+        </header>
+        <div class="restaurants-table" id="adminCouponsList"></div>
+      </section>
+
+      <!-- USERS -->
+      <section class="admin-section hidden" id="tab-users">
+        <header class="section-header">
+          <h1>Customers</h1>
+        </header>
+        <div class="users-table" id="adminUsersList"></div>
+      </section>
+
+      <!-- ANALYTICS -->
+      <section class="admin-section hidden" id="tab-analytics">
+        <header class="section-header">
+          <h1>Analytics & Reports</h1>
+          <div style="display:flex;gap:0.5rem;align-items:center;">
+            <select id="analyticsRange" class="refresh-btn" style="padding:0.45rem 0.7rem;">
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+            </select>
+            <button class="refresh-btn" id="refreshAnalyticsBtn">
+              <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+          </div>
+        </header>
+
+        <!-- KPI cards -->
+        <div class="stats-grid" id="analyticsKpis" style="margin-bottom:1.5rem;"></div>
+
+        <!-- Charts grid -->
+        <div class="analytics-grid">
+          <div class="analytics-card">
+            <h3>Revenue Trend</h3>
+            <canvas id="chartRevenue"></canvas>
+          </div>
+          <div class="analytics-card">
+            <h3>Orders per Day</h3>
+            <canvas id="chartOrders"></canvas>
+          </div>
+          <div class="analytics-card">
+            <h3>Payment Methods</h3>
+            <canvas id="chartPayment"></canvas>
+          </div>
+          <div class="analytics-card">
+            <h3>Order Status</h3>
+            <canvas id="chartStatus"></canvas>
+          </div>
+        </div>
+
+        <div class="analytics-grid" style="grid-template-columns:1fr 1fr;">
+          <div class="analytics-card">
+            <h3>Top 5 Menu Items</h3>
+            <canvas id="chartTopItems"></canvas>
+          </div>
+          <div class="analytics-card">
+            <h3>Top Restaurants by Revenue</h3>
+            <div id="topRestaurantsList" style="display:flex;flex-direction:column;gap:0.6rem;margin-top:0.8rem;"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- RESTAURANT MODAL -->
+  <div class="admin-modal-overlay" id="restaurantModalOverlay">
+    <div class="admin-modal" id="restaurantModal">
+      <button class="modal-x" id="closeRestaurantModal"><i class="fas fa-times"></i></button>
+      <div class="modal-inner">
+        <h2 id="restaurantModalTitle">Add Restaurant</h2>
+        <form id="restaurantForm">
+          <input type="hidden" id="restId" />
+          <label>Name</label>
+          <input type="text" id="restName" required />
+
+          <label>Cuisines (comma separated)</label>
+          <input type="text" id="restCuisines" placeholder="Italian, Pizza, Pasta" required />
+
+          <div class="row-2">
+            <div><label>Rating</label><input type="number" id="restRating" step="0.1" min="0" max="5" value="4.5" /></div>
+            <div><label>Delivery Fee ($)</label><input type="number" id="restFee" step="0.01" value="2.99" /></div>
+          </div>
+
+          <div class="row-2">
+            <div><label>Delivery Time</label><input type="text" id="restTime" value="25-35 min" /></div>
+            <div><label>Latitude</label><input type="number" id="restLat" step="0.0001" value="19.0760" /></div>
+          </div>
+
+          <div class="row-2">
+            <div><label>Longitude</label><input type="number" id="restLng" step="0.0001" value="72.8777" /></div>
+            <div><label>Image URL</label><input type="text" id="restImage" placeholder="https://..." /></div>
+          </div>
+
+          <label>Offer text (optional)</label>
+          <input type="text" id="restOfferText" placeholder="50% OFF up to $8" />
+
+          <div class="checks">
+            <label><input type="checkbox" id="restVeg" /> Pure Veg</label>
+            <label><input type="checkbox" id="restOffer" /> Has Offer</label>
+            <label><input type="checkbox" id="restFast" /> Fast Delivery</label>
+            <label><input type="checkbox" id="restBudget" /> Budget Friendly</label>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="secondary-btn" id="cancelRestBtn">Cancel</button>
+            <button type="submit" class="primary-btn">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MENU MODAL -->
+  <div class="admin-modal-overlay" id="menuModalOverlay">
+    <div class="admin-modal" id="menuModal">
+      <button class="modal-x" id="closeMenuModal"><i class="fas fa-times"></i></button>
+      <div class="modal-inner">
+        <h2 id="menuModalTitle">Menu</h2>
+        <div id="menuItemsList" class="menu-manage-list"></div>
+        <hr />
+        <h3>Add menu item</h3>
+        <form id="menuItemForm">
+          <div class="row-3">
+            <div><label>Name</label><input type="text" id="menuItemName" required /></div>
+            <div><label>Price ($)</label><input type="number" id="menuItemPrice" step="0.01" required /></div>
+            <div><label>Type</label>
+              <select id="menuItemType">
+                <option value="Veg">Veg</option>
+                <option value="Non-veg">Non-veg</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="primary-btn"><i class="fas fa-plus"></i> Add Item</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- COUPON MODAL -->
+  <div class="admin-modal-overlay" id="couponModalOverlay">
+    <div class="admin-modal">
+      <button class="modal-x" id="closeCouponModal"><i class="fas fa-times"></i></button>
+      <div class="modal-inner">
+        <h2>Add Coupon</h2>
+        <form id="couponForm">
+          <label>Code</label>
+          <input type="text" id="cCode" placeholder="WELCOME50" required />
+          <label>Type</label>
+          <select id="cType">
+            <option value="percent">Percent (%)</option>
+            <option value="flat">Flat ($)</option>
+          </select>
+          <label>Value</label>
+          <input type="number" id="cValue" step="0.01" required />
+          <label>Minimum order ($)</label>
+          <input type="number" id="cMin" step="0.01" value="0" />
+          <label>Max discount ($) (optional)</label>
+          <input type="number" id="cMax" step="0.01" />
+          <div class="modal-actions">
+            <button type="button" class="secondary-btn" id="cancelCoupon">Cancel</button>
+            <button type="submit" class="primary-btn">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-toast" id="adminToast"></div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

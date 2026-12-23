@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodKart · Order Food Online</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+  <div class="auth-screen" id="authScreen">
+    <video class="auth-video" autoplay loop muted playsinline preload="metadata"
+      poster="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1600&auto=format&fit=crop&q=80">
+      <source src="https://assets.mixkit.co/videos/preview/mixkit-table-with-delicious-food-and-drinks-4698-large.mp4" type="video/mp4" />
+    </video>
+    <div class="auth-bg-overlay"></div>
+
+    <div class="auth-card">
+      <div class="auth-brand">
+        <i class="fas fa-utensils"></i>
+        <span>Food<em>Kart</em></span>
+      </div>
+      <p class="auth-tagline">Order food from your favourite restaurants</p>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-tab="login">Login</button>
+        <button class="auth-tab" data-tab="signup">Sign Up</button>
+      </div>
+
+      <form class="auth-form" id="loginForm">
+        <div class="form-group">
+          <i class="fas fa-envelope"></i>
+          <input type="email" id="loginEmail" placeholder="Email address" required />
+        </div>
+        <div class="form-group">
+          <i class="fas fa-lock"></i>
+          <input type="password" id="loginPassword" placeholder="Password" required />
+        </div>
+        <button type="submit" class="auth-btn">Login</button>
+        <p class="auth-switch">New here? <a href="#" id="goToSignup">Create an account</a></p>
+      </form>
+
+      <form class="auth-form hidden" id="signupForm">
+        <div class="form-group">
+          <i class="fas fa-user"></i>
+          <input type="text" id="signupName" placeholder="Full name" required />
+        </div>
+        <div class="form-group">
+          <i class="fas fa-envelope"></i>
+          <input type="email" id="signupEmail" placeholder="Email address" required />
+        </div>
+        <div class="form-group">
+          <i class="fas fa-phone"></i>
+          <input type="tel" id="signupPhone" placeholder="Phone number" required />
+        </div>
+        <div class="form-group">
+          <i class="fas fa-lock"></i>
+          <input type="password" id="signupPassword" placeholder="Password (min 6 chars)" minlength="6" required />
+        </div>
+
+        <div class="form-group" style="background:#fff;border:1.5px solid #e9eef3;padding:0.6rem 0.8rem;">
+          <span style="font-size:0.8rem;color:#64748b;margin-right:0.4rem;">Register as:</span>
+          <label style="font-size:0.82rem;display:flex;align-items:center;gap:0.3rem;">
+            <input type="radio" name="signupRole" value="customer" checked /> Customer
+          </label>
+          <label style="font-size:0.82rem;display:flex;align-items:center;gap:0.3rem;margin-left:0.6rem;">
+            <input type="radio" name="signupRole" value="owner" /> Restaurant Owner
+          </label>
+        </div>
+
+        <button type="submit" class="auth-btn">Sign Up</button>
+        <p class="auth-switch">Already have an account? <a href="#" id="goToLogin">Login</a></p>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell hidden" id="appShell">
+
+    <header class="header">
+      <div class="header-top">
+        <div class="logo">
+          <i class="fas fa-utensils"></i>
+          <span>Food<em>Kart</em></span>
+        </div>
+
+        <div class="location" id="locationBox" title="Click to change delivery location">
+          <i class="fas fa-map-marker-alt"></i>
+          <div>
+            <small>Deliver to</small>
+            <strong id="currentLocation">Mumbai, 400001</strong>
+          </div>
+          <i class="fas fa-chevron-down"></i>
+        </div>
+
+        <div class="search-bar">
+          <i class="fas fa-search"></i>
+          <input type="text" id="searchInput" placeholder="Search for restaurants, cuisines or a dish..." />
+        </div>
+
+        <div class="header-actions">
+          <button class="icon-btn" id="ordersBtn" title="My Orders">
+            <i class="fas fa-receipt"></i>
+          </button>
+          <button class="icon-btn" id="cartBtn" title="Cart">
+            <i class="fas fa-shopping-bag"></i>
+            <span class="cart-badge" id="cartBadge">0</span>
+          </button>
+          <div class="user-menu">
+            <button class="icon-btn" id="userBtn" title="Account">
+              <i class="fas fa-user"></i>
+            </button>
+            <div class="user-dropdown" id="userDropdown">
+              <div class="user-info">
+                <strong id="userName">Guest</strong>
+                <small id="userEmail">guest@example.com</small>
+              </div>
+              <hr />
+              <button id="viewOrdersBtn"><i class="fas fa-receipt"></i> My Orders</button>
+              <button id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-row" id="filterRow">
+        <button class="filter-chip active" data-filter="all">All</button>
+        <button class="filter-chip" data-filter="rating">Rating 4.0+</button>
+        <button class="filter-chip" data-filter="fast">Fast Delivery</button>
+        <button class="filter-chip" data-filter="offer">Offers</button>
+        <button class="filter-chip" data-filter="veg">Pure Veg</button>
+        <button class="filter-chip" data-filter="budget">Budget Friendly</button>
+        <button class="filter-chip" data-filter="favorites">Favorites</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-content">
+        <h1>Hungry? <span>Order now!</span></h1>
+        <p>Get your favourite meals delivered in minutes.</p>
+      </div>
+      <div class="hero-badges">
+        <div class="badge"><i class="fas fa-bolt"></i> 30 min delivery</div>
+        <div class="badge"><i class="fas fa-tags"></i> Up to 50% OFF</div>
+        <div class="badge"><i class="fas fa-shield-alt"></i> Safe & hygienic</div>
+      </div>
+    </section>
+
+    <main class="main">
+      <div class="section-head">
+        <h2 id="sectionTitle"><i class="fas fa-fire"></i> Popular Restaurants</h2>
+        <div style="display:flex;align-items:center;gap:0.8rem;flex-wrap:wrap;">
+          <span id="resultCount">4 restaurants</span>
+          <div class="view-toggle" id="viewToggle">
+            <button class="view-btn active" id="listViewBtn" title="List View">
+              <i class="fas fa-list"></i> List
+            </button>
+            <button class="view-btn" id="mapViewBtn" title="Map View">
+              <i class="fas fa-map-marked-alt"></i> Map
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="restaurant-grid" id="restaurantGrid"></div>
+
+      <div class="map-view-container hidden" id="mapViewContainer">
+        <div id="exploreMap" class="explore-map"></div>
+
+        <!-- Distance filter chips -->
+        <div class="map-distance-filter" id="mapDistanceFilter">
+          <button class="distance-chip active" data-distance="any">Any distance</button>
+          <button class="distance-chip" data-distance="2">Within 2 km</button>
+          <button class="distance-chip" data-distance="5">Within 5 km</button>
+          <button class="distance-chip" data-distance="10">Within 10 km</button>
+        </div>
+
+        <!-- Horizontal carousel -->
+        <div class="map-carousel" id="mapCarousel"></div>
+
+        <div class="map-preview-card hidden" id="mapPreviewCard">
+          <button class="preview-close" id="closePreviewBtn"><i class="fas fa-times"></i></button>
+          <div class="preview-img" id="previewImg"></div>
+          <div class="preview-body">
+            <div class="preview-head">
+              <strong id="previewName">Restaurant Name</strong>
+              <span class="preview-rating" id="previewRating">★ 4.5</span>
+            </div>
+            <p class="preview-cuisine" id="previewCuisine">Italian • Pizza</p>
+            <div class="preview-meta">
+              <span><i class="far fa-clock"></i> <span id="previewTime">25-35 min</span></span>
+              <span><i class="fas fa-motorcycle"></i> <span id="previewFee">$2.99</span></span>
+            </div>
+            <div class="preview-actions">
+              <button class="primary-btn" id="previewMenuBtn" style="flex:1;justify-content:center;">
+                <i class="fas fa-book-open"></i> View Menu
+              </button>
+              <button class="preview-fav-btn" id="previewFavBtn" title="Favorite">
+                <i class="fas fa-heart"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- CART DRAWER -->
+    <div class="cart-overlay" id="cartOverlay"></div>
+    <aside class="cart-drawer" id="cartDrawer">
+      <div class="cart-drawer-head">
+        <h3><i class="fas fa-shopping-bag"></i> Your Cart</h3>
+        <button id="closeCartBtn"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="cart-items" id="cartItems"></div>
+      <div class="cart-summary">
+        <div class="summary-row"><span>Item Total</span><span id="itemTotal">$0.00</span></div>
+        <div class="summary-row"><span>Delivery Fee</span><span id="deliveryFee">$0.00</span></div>
+        <div class="summary-row"><span>Taxes & Charges</span><span id="taxes">$0.00</span></div>
+        <div class="summary-row total"><span>To Pay</span><span id="grandTotal">$0.00</span></div>
+        <button class="checkout-btn" id="checkoutBtn"><i class="fas fa-credit-card"></i> Proceed to Checkout</button>
+      </div>
+    </aside>
+
+    <!-- MENU MODAL -->
+    <div class="modal-overlay" id="modalOverlay">
+      <div class="modal" id="menuModal">
+        <button class="modal-close" id="closeModalBtn"><i class="fas fa-times"></i></button>
+        <div class="modal-banner" id="modalBanner"></div>
+        <div class="modal-body">
+          <div class="modal-title-row">
+            <h2 id="modalRestaurantName"></h2>
+            <span class="rating-badge" id="modalRating"></span>
+          </div>
+          <p class="modal-cuisine" id="modalCuisine"></p>
+          <div class="modal-info">
+            <span><i class="far fa-clock"></i> <span id="modalTime"></span></span>
+            <span><i class="fas fa-motorcycle"></i> <span id="modalFee"></span></span>
+          </div>
+          <h4 class="menu-heading">Menu</h4>
+          <div class="menu-list" id="menuList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHECKOUT MODAL -->
+    <div class="modal-overlay" id="checkoutOverlay">
+      <div class="modal checkout-modal" id="checkoutModal">
+        <button class="modal-close" id="closeCheckoutBtn"><i class="fas fa-times"></i></button>
+        <div class="checkout-body">
+          <h2>Delivery Details</h2>
+
+          <div class="form-group">
+            <i class="fas fa-user"></i>
+            <input type="text" id="deliveryName" placeholder="Full name" />
+          </div>
+          <div class="form-group">
+            <i class="fas fa-phone"></i>
+            <input type="tel" id="deliveryPhone" placeholder="Phone number" />
+          </div>
+          <div class="form-group">
+            <i class="fas fa-map-marker-alt"></i>
+            <input type="text" id="deliveryAddress" placeholder="Flat / Street / Area" />
+          </div>
+
+          <p class="map-hint"><i class="fas fa-info-circle"></i> Click on the map to pin your location</p>
+          <div id="map" class="map"></div>
+
+          <div class="payment-section">
+            <h4>Payment Method</h4>
+            <div class="payment-options">
+              <label class="payment-opt">
+                <input type="radio" name="payment" value="cod" checked />
+                <span><i class="fas fa-money-bill-wave"></i> Cash on Delivery</span>
+              </label>
+              <label class="payment-opt">
+                <input type="radio" name="payment" value="card" />
+                <span><i class="fas fa-credit-card"></i> Card</span>
+              </label>
+              <label class="payment-opt">
+                <input type="radio" name="payment" value="upi" />
+                <span><i class="fas fa-mobile-alt"></i> UPI</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="coupon-section">
+            <label>Have a coupon?</label>
+            <div class="coupon-row">
+              <input type="text" id="couponCodeInput" placeholder="Enter code (e.g. WELCOME50)" />
+              <button type="button" class="apply-coupon-btn" id="applyCouponBtn">Apply</button>
+            </div>
+            <div class="coupon-msg" id="couponMsg"></div>
+            <p class="coupon-hint">Try: WELCOME50, FREEDEL, SAVE20</p>
+          </div>
+
+          <div class="checkout-summary">
+            <div class="summary-row"><span>Item Total</span><span id="checkoutItemTotal">$0.00</span></div>
+            <div class="summary-row"><span>Delivery Fee</span><span id="checkoutDeliveryFee">$0.00</span></div>
+            <div class="summary-row"><span>Taxes</span><span id="checkoutTaxes">$0.00</span></div>
+            <div class="summary-row discount"><span>Discount</span><span id="checkoutDiscount">$0.00</span></div>
+            <div class="summary-row total"><span>Total</span><span id="checkoutGrandTotal">$0.00</span></div>
+          </div>
+
+          <button class="checkout-btn" id="placeOrderBtn">
+            <i class="fas fa-check-circle"></i> Place Order
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ORDERS DRAWER -->
+    <div class="cart-overlay" id="ordersOverlay"></div>
+    <aside class="orders-drawer" id="ordersDrawer">
+      <div class="cart-drawer-head">
+        <h3><i class="fas fa-receipt"></i> My Orders</h3>
+        <button id="closeOrdersBtn"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="orders-list" id="ordersList"></div>
+    </aside>
+
+    <!-- TRACKING MODAL -->
+    <div class="modal-overlay" id="trackingOverlay">
+      <div class="modal tracking-modal" id="trackingModal">
+        <button class="modal-close" id="closeTrackingBtn"><i class="fas fa-times"></i></button>
+        <div class="tracking-body">
+          <h2>Order Tracking <span class="live-badge" title="Live"></span></h2>
+          <p class="tracking-order-id" id="trackingOrderId"></p>
+          <div class="tracking-restaurant" id="trackingRestaurant"></div>
+
+          <div id="trackingMap" class="tracking-map"></div>
+
+          <div class="tracking-steps" id="trackingSteps">
+            <div class="step" data-step="placed">
+              <div class="step-icon"><i class="fas fa-check"></i></div>
+              <span>Order Placed</span>
+            </div>
+            <div class="step" data-step="confirmed">
+              <div class="step-icon"><i class="fas fa-check"></i></div>
+              <span>Confirmed</span>
+            </div>
+            <div class="step" data-step="preparing">
+              <div class="step-icon"><i class="fas fa-utensils"></i></div>
+              <span>Preparing</span>
+            </div>
+            <div class="step" data-step="ontheway">
+              <div class="step-icon"><i class="fas fa-motorcycle"></i></div>
+              <span>On the way</span>
+            </div>
+            <div class="step" data-step="delivered">
+              <div class="step-icon"><i class="fas fa-home"></i></div>
+              <span>Delivered</span>
+            </div>
+          </div>
+
+          <div class="tracking-eta">
+            <i class="far fa-clock"></i> Estimated delivery: <strong id="trackingEta">--</strong>
+          </div>
+
+          <!-- FEEDBACK FORM -->
+          <div id="feedbackSection" class="feedback-section hidden">
+            <div class="feedback-header">
+              <h3><i class="fas fa-star" style="color:#fbbf24;"></i> Rate your experience</h3>
+              <p>Your feedback helps us improve!</p>
+            </div>
+
+            <div class="feedback-row">
+              <label>🍔 Food Quality</label>
+              <div class="feedback-stars" data-type="food">
+                <span data-star="1">★</span>
+                <span data-star="2">★</span>
+                <span data-star="3">★</span>
+                <span data-star="4">★</span>
+                <span data-star="5">★</span>
+              </div>
+              <input type="hidden" id="foodRating" value="0" />
+            </div>
+
+            <div class="feedback-row">
+              <label>🛵 Rider Service</label>
+              <div class="feedback-stars" data-type="rider">
+                <span data-star="1">★</span>
+                <span data-star="2">★</span>
+                <span data-star="3">★</span>
+                <span data-star="4">★</span>
+                <span data-star="5">★</span>
+              </div>
+              <input type="hidden" id="riderRating" value="0" />
+            </div>
+
+            <div class="form-group" style="margin-top:0.8rem;">
+              <i class="fas fa-comment"></i>
+              <input type="text" id="feedbackComment" placeholder="Add a comment (optional)..." />
+            </div>
+
+            <button class="checkout-btn" id="submitFeedbackBtn" style="margin-top:0.8rem;">
+              <i class="fas fa-paper-plane"></i> Submit Feedback
+            </button>
+
+            <p id="feedbackThanks" class="feedback-thanks hidden">
+              <i class="fas fa-check-circle"></i> Thank you for your feedback!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REVIEW MODAL -->
+    <div class="modal-overlay" id="reviewModalOverlay">
+      <div class="modal" style="max-width:420px;">
+        <button class="modal-close" id="closeReviewModal"><i class="fas fa-times"></i></button>
+        <div class="checkout-body">
+          <h2>Rate your order</h2>
+          <input type="hidden" id="reviewOrderId" />
+          <input type="hidden" id="reviewRating" value="5" />
+          <div class="star-picker" id="starPicker"></div>
+          <div class="form-group" style="margin-top:1rem;">
+            <i class="fas fa-comment"></i>
+            <input type="text" id="reviewComment" placeholder="Share your experience..." />
+          </div>
+          <button class="checkout-btn" id="submitReviewBtn"><i class="fas fa-star"></i> Submit Review</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CARD PAYMENT MODAL -->
+    <div class="modal-overlay" id="cardModalOverlay">
+      <div class="modal" style="max-width:420px;">
+        <button class="modal-close" id="closeCardModal"><i class="fas fa-times"></i></button>
+        <div class="checkout-body">
+          <h2><i class="fas fa-credit-card"></i> Card Payment</h2>
+          <p style="font-size:0.82rem;color:#64748b;margin-bottom:1rem;">Enter your card details (demo – no real charge)</p>
+
+          <div class="form-group">
+            <i class="fas fa-credit-card"></i>
+            <input type="text" id="cardNumber" placeholder="Card number (16 digits)" maxlength="19" />
+          </div>
+          <div class="form-group">
+            <i class="fas fa-user"></i>
+            <input type="text" id="cardName" placeholder="Name on card" />
+          </div>
+          <div class="row-2" style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+            <div class="form-group">
+              <i class="fas fa-calendar"></i>
+              <input type="text" id="cardExpiry" placeholder="MM/YY" maxlength="5" />
+            </div>
+            <div class="form-group">
+              <i class="fas fa-lock"></i>
+              <input type="password" id="cardCvv" placeholder="CVV" maxlength="4" />
+            </div>
+          </div>
+          <div class="payment-amount" style="text-align:center;margin:1rem 0;font-size:1.4rem;font-weight:800;color:#1e293b;">
+            <span id="cardAmount">$0.00</span>
+          </div>
+          <button class="checkout-btn" id="cardPayBtn">
+            <i class="fas fa-lock"></i> Pay Now
+          </button>
+          <p style="font-size:0.72rem;color:#94a3b8;text-align:center;margin-top:0.7rem;">
+            🔒 Simulated payment. In production use Stripe/Razorpay.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- UPI PAYMENT MODAL -->
+    <div class="modal-overlay" id="upiModalOverlay">
+      <div class="modal" style="max-width:420px;">
+        <button class="modal-close" id="closeUpiModal"><i class="fas fa-times"></i></button>
+        <div class="checkout-body">
+          <h2><i class="fas fa-mobile-alt"></i> UPI Payment</h2>
+          <p style="font-size:0.82rem;color:#64748b;margin-bottom:1rem;">Enter your UPI ID to pay</p>
+
+          <div class="form-group">
+            <i class="fas fa-user"></i>
+            <input type="text" id="upiId" placeholder="yourname@upi" />
+          </div>
+          <div class="payment-amount" style="text-align:center;margin:1rem 0;font-size:1.4rem;font-weight:800;color:#1e293b;">
+            <span id="upiAmount">$0.00</span>
+          </div>
+          <button class="checkout-btn" id="upiPayBtn">
+            <i class="fas fa-bolt"></i> Pay Now
+          </button>
+          <p style="font-size:0.72rem;color:#94a3b8;text-align:center;margin-top:0.7rem;">
+            🔒 Simulated payment. In production use Razorpay/PhonePe.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOCATION PICKER MODAL -->
+    <div class="modal-overlay" id="locationModalOverlay">
+      <div class="modal" style="max-width:440px;">
+        <button class="modal-close" id="closeLocationModal"><i class="fas fa-times"></i></button>
+        <div class="checkout-body">
+          <h2><i class="fas fa-map-marker-alt" style="color:#e23744;"></i> Set Delivery Location</h2>
+          <p style="font-size:0.82rem;color:#64748b;margin-bottom:1rem;">
+            Search any city, area, or landmark to see restaurants delivering there.
+          </p>
+
+          <div class="location-search-row">
+            <div class="form-group" style="flex:1;margin-bottom:0;">
+              <i class="fas fa-search"></i>
+              <input type="text" id="locationSearchInput" placeholder="e.g. Bangalore, Delhi, New York, London..." />
+            </div>
+            <button type="button" class="apply-coupon-btn" id="locationSearchBtn" style="padding:0 1.2rem;">
+              Search
+            </button>
+          </div>
+
+          <button type="button" class="gps-btn" id="useGpsBtn">
+            <i class="fas fa-crosshairs"></i> Use my current location (GPS)
+          </button>
+
+          <div id="locationSearchResults" class="location-results"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHATBOT WIDGET -->
+    <button class="chat-fab" id="chatFab" title="Chat with FoodKart Assistant">
+      <i class="fas fa-comment-dots"></i>
+    </button>
+
+    <div class="chat-window hidden" id="chatWindow">
+      <div class="chat-header">
+        <div class="chat-title">
+          <i class="fas fa-robot"></i>
+          <div>
+            <strong>FoodKart Assistant</strong>
+            <small>Online • replies instantly</small>
+          </div>
+        </div>
+        <button id="closeChatBtn"><i class="fas fa-times"></i></button>
+      </div>
+
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-msg bot">
+          Hi 👋 I'm your FoodKart assistant.<br/>
+          Ask me about <b>coupons</b>, <b>top restaurants</b>, <b>order status</b> or <b>payment</b>.
+        </div>
+      </div>
+
+      <div class="chat-quick-replies" id="chatQuickReplies">
+        <button data-q="Show me coupons">🎟️ Coupons</button>
+        <button data-q="Top rated restaurants">⭐ Top rated</button>
+        <button data-q="Fast delivery options">⚡ Fast delivery</button>
+        <button data-q="Payment methods">💳 Payment</button>
+      </div>
+
+      <div class="chat-input-row">
+        <input type="text" id="chatInput" placeholder="Type a message..." />
+        <button id="chatSendBtn"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/socket-client.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/chatbot.js"></script>
+</body>
+</html>

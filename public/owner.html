@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodKart · Restaurant Owner</title>
+  <link rel="stylesheet" href="css/admin.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <div class="admin-auth" id="ownerAuth">
+    <div class="admin-auth-card">
+      <div class="admin-logo">
+        <i class="fas fa-store"></i>
+        <span>Food<em>Kart</em> Owner</span>
+      </div>
+      <p class="admin-tag">Sign in to manage your restaurant</p>
+      <form id="ownerLoginForm">
+        <div class="field">
+          <i class="fas fa-envelope"></i>
+          <input type="email" id="ownerEmail" placeholder="Owner email" required />
+        </div>
+        <div class="field">
+          <i class="fas fa-lock"></i>
+          <input type="password" id="ownerPassword" placeholder="Password" required />
+        </div>
+        <button type="submit" class="admin-btn">Sign In</button>
+      </form>
+      <p class="admin-hint">New owner? <a href="/" style="color:#e23744;font-weight:600;">Register as Restaurant Owner</a></p>
+    </div>
+  </div>
+
+  <div class="admin-shell hidden" id="ownerShell">
+    <aside class="admin-sidebar">
+      <div class="sidebar-brand">
+        <i class="fas fa-store"></i>
+        <span>Owner<em>Panel</em></span>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="overview">
+          <i class="fas fa-chart-line"></i> Overview
+        </button>
+        <button class="nav-item" data-tab="profile">
+          <i class="fas fa-info-circle"></i> Restaurant
+        </button>
+        <button class="nav-item" data-tab="menu">
+          <i class="fas fa-list"></i> Menu
+        </button>
+        <button class="nav-item" data-tab="orders">
+          <i class="fas fa-receipt"></i> Orders
+        </button>
+        <button class="nav-item" data-tab="reports">
+          <i class="fas fa-chart-bar"></i> Reports
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="admin-me">
+          <i class="fas fa-user-tie"></i>
+          <span id="ownerName">Owner</span>
+        </div>
+        <button id="ownerLogout" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <section class="admin-section" id="tab-overview">
+        <header class="section-header">
+          <h1>Overview</h1>
+          <button class="refresh-btn" id="refreshOwnerStats"><i class="fas fa-sync-alt"></i> Refresh</button>
+        </header>
+        <div id="ownerOverview"></div>
+      </section>
+
+      <section class="admin-section hidden" id="tab-profile">
+        <header class="section-header"><h1>My Restaurant</h1></header>
+        <div id="ownerRestaurantArea"></div>
+      </section>
+
+      <section class="admin-section hidden" id="tab-menu">
+        <header class="section-header">
+          <h1>My Menu</h1>
+          <button class="primary-btn" id="openAddMenuBtn"><i class="fas fa-plus"></i> Add Item</button>
+        </header>
+        <div id="ownerMenuArea"></div>
+      </section>
+
+      <section class="admin-section hidden" id="tab-orders">
+        <header class="section-header">
+          <h1>Incoming Orders <span class="live-badge" title="Live"></span></h1>
+          <div class="order-filters">
+            <button class="filter-pill active" data-status="all">All</button>
+            <button class="filter-pill" data-status="placed">Placed</button>
+            <button class="filter-pill" data-status="confirmed">Confirmed</button>
+            <button class="filter-pill" data-status="preparing">Preparing</button>
+            <button class="filter-pill" data-status="ontheway">On the way</button>
+            <button class="filter-pill" data-status="delivered">Delivered</button>
+          </div>
+        </header>
+        <div class="orders-grid" id="ownerOrdersList"></div>
+      </section>
+
+      <!-- REPORTS -->
+      <section class="admin-section hidden" id="tab-reports">
+        <header class="section-header">
+          <h1>Reports & Analytics</h1>
+          <div style="display:flex;gap:0.5rem;align-items:center;">
+            <select id="ownerAnalyticsRange" class="refresh-btn" style="padding:0.45rem 0.7rem;">
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+            </select>
+            <button class="refresh-btn" id="refreshOwnerAnalytics">
+              <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+          </div>
+        </header>
+        <div class="stats-grid" id="ownerAnalyticsKpis" style="margin-bottom:1.2rem;"></div>
+        <div class="analytics-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.2rem;">
+          <div class="analytics-card" style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:1.1rem 1.2rem;">
+            <h3 style="font-size:0.95rem;font-weight:700;margin-bottom:0.9rem;">Revenue Trend</h3>
+            <canvas id="ownerChartRevenue"></canvas>
+          </div>
+          <div class="analytics-card" style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:1.1rem 1.2rem;">
+            <h3 style="font-size:0.95rem;font-weight:700;margin-bottom:0.9rem;">Order Status</h3>
+            <canvas id="ownerChartStatus"></canvas>
+          </div>
+        </div>
+        <div class="analytics-card" style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:1.1rem 1.2rem;">
+          <h3 style="font-size:0.95rem;font-weight:700;margin-bottom:0.9rem;">Top 5 Menu Items</h3>
+          <canvas id="ownerChartTopItems"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- RESTAURANT MODAL -->
+  <div class="admin-modal-overlay" id="ownerRestModalOverlay">
+    <div class="admin-modal">
+      <button class="modal-x" id="closeOwnerRestModal"><i class="fas fa-times"></i></button>
+      <div class="modal-inner">
+        <h2 id="ownerRestModalTitle">Create Restaurant</h2>
+        <form id="ownerRestForm">
+          <label>Name</label>
+          <input type="text" id="oRestName" required />
+
+          <label>Cuisines (comma separated)</label>
+          <input type="text" id="oRestCuisines" placeholder="Italian, Pizza" required />
+
+          <div class="row-2">
+            <div><label>Delivery Fee ($)</label><input type="number" id="oRestFee" step="0.01" value="2.99" /></div>
+            <div><label>Delivery Time</label><input type="text" id="oRestTime" value="25-35 min" /></div>
+          </div>
+          <div class="row-2">
+            <div><label>Latitude</label><input type="number" id="oRestLat" step="0.0001" value="19.0760" /></div>
+            <div><label>Longitude</label><input type="number" id="oRestLng" step="0.0001" value="72.8777" /></div>
+          </div>
+          <label>Image URL</label>
+          <input type="text" id="oRestImage" placeholder="https://..." />
+          <label>Offer text (optional)</label>
+          <input type="text" id="oRestOfferText" placeholder="20% OFF" />
+
+          <div class="checks">
+            <label><input type="checkbox" id="oRestVeg" /> Pure Veg</label>
+            <label><input type="checkbox" id="oRestOffer" /> Has Offer</label>
+            <label><input type="checkbox" id="oRestFast" /> Fast Delivery</label>
+            <label><input type="checkbox" id="oRestBudget" /> Budget Friendly</label>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="secondary-btn" id="cancelOwnerRest">Cancel</button>
+            <button type="submit" class="primary-btn">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MENU ITEM MODAL -->
+  <div class="admin-modal-overlay" id="ownerMenuModalOverlay">
+    <div class="admin-modal">
+      <button class="modal-x" id="closeOwnerMenuModal"><i class="fas fa-times"></i></button>
+      <div class="modal-inner">
+        <h2 id="ownerMenuModalTitle">Add Menu Item</h2>
+        <form id="ownerMenuItemForm">
+          <input type="hidden" id="oMenuItemId" />
+          <label>Name</label>
+          <input type="text" id="oMenuName" required />
+          <div class="row-2">
+            <div><label>Price ($)</label><input type="number" id="oMenuPrice" step="0.01" required /></div>
+            <div><label>Type</label>
+              <select id="oMenuType">
+                <option value="Veg">Veg</option>
+                <option value="Non-veg">Non-veg</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="secondary-btn" id="cancelOwnerMenu">Cancel</button>
+            <button type="submit" class="primary-btn">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-toast" id="adminToast"></div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="js/owner.js"></script>
+</body>
+</html>

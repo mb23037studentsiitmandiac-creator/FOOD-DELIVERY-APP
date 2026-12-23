@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodKart · Rider</title>
+  <link rel="stylesheet" href="css/admin.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body>
+
+  <div class="admin-auth" id="riderAuth">
+    <div class="admin-auth-card">
+      <div class="admin-logo">
+        <i class="fas fa-motorcycle"></i>
+        <span>Food<em>Kart</em> Rider</span>
+      </div>
+      <p class="admin-tag">Deliver food. Earn money.</p>
+
+      <div class="auth-tabs" style="margin-bottom:1.2rem;display:flex;background:#f1f5f9;border-radius:30px;padding:0.25rem;">
+        <button id="tabRiderLogin" style="flex:1;padding:0.55rem;border:none;border-radius:30px;font-weight:600;background:#e23744;color:#fff;cursor:pointer;">Login</button>
+        <button id="tabRiderSignup" style="flex:1;padding:0.55rem;border:none;border-radius:30px;font-weight:600;background:transparent;color:#64748b;cursor:pointer;">Become a Rider</button>
+      </div>
+
+      <form id="riderLoginForm">
+        <div class="field">
+          <i class="fas fa-envelope"></i>
+          <input type="email" id="riderEmail" placeholder="Rider email" required />
+        </div>
+        <div class="field">
+          <i class="fas fa-lock"></i>
+          <input type="password" id="riderPassword" placeholder="Password" required />
+        </div>
+        <button type="submit" class="admin-btn">Sign In</button>
+      </form>
+
+      <form id="riderSignupForm" class="hidden">
+        <div class="field">
+          <i class="fas fa-user"></i>
+          <input type="text" id="riderSignupName" placeholder="Full name" required />
+        </div>
+        <div class="field">
+          <i class="fas fa-envelope"></i>
+          <input type="email" id="riderSignupEmail" placeholder="Email address" required />
+        </div>
+        <div class="field">
+          <i class="fas fa-phone"></i>
+          <input type="tel" id="riderSignupPhone" placeholder="Phone number" required />
+        </div>
+        <div class="field">
+          <i class="fas fa-motorcycle"></i>
+          <select id="riderSignupVehicle" style="flex:1;border:none;background:transparent;outline:none;font-size:0.9rem;">
+            <option value="Bike">Bike</option>
+            <option value="Scooter">Scooter</option>
+            <option value="Cycle">Cycle</option>
+            <option value="Car">Car</option>
+          </select>
+        </div>
+        <div class="field">
+          <i class="fas fa-id-card"></i>
+          <input type="text" id="riderSignupVehicleNumber" placeholder="Vehicle number (e.g. MH12AB1234)" />
+        </div>
+        <div class="field">
+          <i class="fas fa-lock"></i>
+          <input type="password" id="riderSignupPassword" placeholder="Password (min 6 chars)" minlength="6" required />
+        </div>
+
+        <div class="field" style="flex-direction:column;align-items:stretch;padding:0.9rem;">
+          <label style="font-size:0.75rem;color:#64748b;margin-bottom:0.5rem;font-weight:500;">
+            Profile photo (selfie) *
+          </label>
+          <div style="display:flex;align-items:center;gap:0.8rem;">
+            <div id="signupAvatarPreview" style="width:64px;height:64px;border-radius:50%;background:#e2e8f0 center/cover;display:grid;place-items:center;color:#94a3b8;font-size:1.5rem;flex-shrink:0;">
+              <i class="fas fa-user"></i>
+            </div>
+            <input type="file" id="riderSignupPhoto" accept="image/*" required style="flex:1;font-size:0.8rem;" />
+          </div>
+        </div>
+
+        <button type="submit" class="admin-btn">Create Rider Account</button>
+      </form>
+
+      <p class="admin-hint" id="riderAuthHint">Default demo rider: rider@foodkart.com / rider123</p>
+    </div>
+  </div>
+
+  <div class="admin-shell hidden" id="riderShell">
+    <aside class="admin-sidebar">
+      <div class="sidebar-brand">
+        <i class="fas fa-motorcycle"></i>
+        <span>Rider<em>Panel</em></span>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="assigned">
+          <i class="fas fa-box"></i> My Deliveries
+        </button>
+        <button class="nav-item" data-tab="available">
+          <i class="fas fa-list"></i> Available Orders
+        </button>
+        <button class="nav-item" data-tab="feedback">
+          <i class="fas fa-star"></i> My Feedback
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="admin-me">
+          <div id="riderAvatar" style="width:38px;height:38px;border-radius:50%;background:#1e293b center/cover;display:grid;place-items:center;color:#94a3b8;font-size:1rem;flex-shrink:0;border:2px solid #334155;">
+            <i class="fas fa-motorcycle"></i>
+          </div>
+          <div style="flex:1;overflow:hidden;">
+            <div id="riderName" style="font-weight:600;font-size:0.85rem;">Rider</div>
+            <div id="riderVehicle" style="font-size:0.7rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+          </div>
+        </div>
+        <button id="riderLogout" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;margin-bottom:1rem;">
+        <div style="display:flex;align-items:center;gap:0.6rem;">
+          <span style="font-size:0.85rem;color:#64748b;">Status:</span>
+          <button id="onlineToggle" class="refresh-btn" style="border-color:#16a34a;background:#dcfce7;color:#15803d;">
+            <i class="fas fa-circle" style="font-size:0.6rem;"></i> Online
+          </button>
+          <span id="ridersOnlineCount" style="font-size:0.75rem;color:#64748b;"></span>
+        </div>
+      </div>
+
+      <section class="admin-section" id="tab-assigned">
+        <header class="section-header">
+          <h1>My Deliveries <span class="live-badge" title="Live"></span></h1>
+          <button class="refresh-btn" id="refreshAssigned">
+            <i class="fas fa-sync-alt"></i> Refresh
+          </button>
+        </header>
+        <div class="orders-grid" id="assignedOrders"></div>
+      </section>
+
+      <section class="admin-section hidden" id="tab-available">
+        <header class="section-header">
+          <h1>Available Orders <span class="live-badge" title="Live"></span></h1>
+        </header>
+        <div class="orders-grid" id="availableOrders"></div>
+      </section>
+
+      <section class="admin-section hidden" id="tab-feedback">
+        <header class="section-header">
+          <h1>My Feedback <span class="live-badge"></span></h1>
+          <button class="refresh-btn" id="refreshFeedback">
+            <i class="fas fa-sync-alt"></i> Refresh
+          </button>
+        </header>
+        <div class="stats-grid" id="riderFeedbackStats"></div>
+        <div class="orders-grid" id="riderFeedbackList"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="admin-toast" id="adminToast"></div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="js/rider.js"></script>
+</body>
+</html>
