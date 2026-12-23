@@ -105,6 +105,24 @@ function initAuthUI() {
     const password = $("loginPassword").value;
     const res = await Auth.login(email, password);
     if (!res.ok) return showToast(res.error, 2500);
+
+    // Block non-customer accounts from logging into the customer app
+    if (res.user.role === "owner" || res.user.is_admin) {
+      showToast("This account is registered as a Restaurant Owner. Redirecting to Owner Dashboard...", 2600);
+      setTimeout(() => { location.href = "/owner.html"; }, 900);
+      return;
+    }
+    if (res.user.role === "admin") {
+      showToast("This account is an Admin. Redirecting to Admin Panel...", 2600);
+      setTimeout(() => { location.href = "/admin.html"; }, 900);
+      return;
+    }
+    if (res.user.role === "rider") {
+      showToast("This account is registered as a Rider. Redirecting to Rider Dashboard...", 2600);
+      setTimeout(() => { location.href = "/rider.html"; }, 900);
+      return;
+    }
+
     showToast(`Welcome back, ${res.user.name}!`);
     await enterApp(res.user);
   });
@@ -845,7 +863,6 @@ function openCheckout() {
           }
         },
         () => {
-          // Permission denied or unavailable → fall back to saved location
           deliveryMapCtl.setUserLocation(pinnedLat, pinnedLng);
           showToast("Location permission denied — click the map to pin manually", 3000);
         },
