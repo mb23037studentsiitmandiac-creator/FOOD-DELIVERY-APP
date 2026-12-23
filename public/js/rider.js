@@ -292,13 +292,15 @@ function renderAssignedOrders(orders) {
 $("refreshAssigned").addEventListener("click", loadAssignedOrders);
 
 // ===== AVAILABLE ORDERS =====
+// ===== AVAILABLE ORDERS =====
 async function loadAvailableOrders() {
   try {
-    const { orders } = await api("/riders/available");
-    availableOrders = orders || [];
+    const data = await api("/riders/orders");
+    availableOrders = data.available || [];
     renderAvailableOrders(availableOrders);
   } catch (e) { showToast(e.message, 2200); }
 }
+
 
 function renderAvailableOrders(orders) {
   const el = $("availableOrders");
