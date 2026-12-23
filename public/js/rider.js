@@ -94,7 +94,6 @@ $("riderLoginForm").addEventListener("submit", async (e) => {
   const email = $("riderEmail").value.trim();
   const password = $("riderPassword").value;
   try {
-    // Pass expectedRole: "rider" so backend enforces rider role
     const res = await api("/auth/login", {
       method: "POST",
       body: { email, password, expectedRole: "rider" }
@@ -221,13 +220,12 @@ $("onlineToggle").addEventListener("click", async () => {
 // ===== ASSIGNED ORDERS =====
 async function loadAssignedOrders() {
   try {
-    const { orders } = await api("/riders/orders");
-    assignedOrders = orders || [];
+    const data = await api("/riders/orders");
+    assignedOrders = data.assigned || [];
     renderAssignedOrders(assignedOrders);
   } catch (e) { showToast(e.message, 2200); }
 }
 
-const STATUS_FLOW = ["placed", "confirmed", "preparing", "ontheway", "delivered"];
 const STATUS_LABELS = {
   placed: "Placed", confirmed: "Confirmed", preparing: "Preparing",
   ontheway: "On the way", delivered: "Delivered"
@@ -244,8 +242,17 @@ function renderAssignedOrders(orders) {
     return;
   }
   el.innerHTML = orders.map(o => {
-    const currentIdx = STATUS_FLOW.indexOf(o.status);
-    const nextStatuses = STATUS_FLOW.slice(currentIdx + 1);
+    let actionHtml = "";
+    if (o.status === "confirmed" || o.status === "preparing") {
+      actionHtml = `<button class="status-btn" data-order="${o.id}" data-status="ontheway">🛵 Pick Up & On the Way</button>`;
+    } else if (o.status === "ontheway") {
+      actionHtml = `<button class="status-btn" data-order="${o.id}" data-status="delivered">✓ Mark Delivered</button>`;
+    } else if (o.status === "placed") {
+      actionHtml = `<span style="font-size:0.8rem;color:#64748b;">Waiting for owner approval...</span>`;
+    } else if (o.status === "delivered") {
+      actionHtml = `<span style="font-size:0.8rem;color:#16a34a;font-weight:600;">✓ Delivered</span>`;
+    }
+
     return `
       <div class="order-admin-card">
         <div class="order-admin-top">
@@ -253,25 +260,21 @@ function renderAssignedOrders(orders) {
             <strong>${o.restaurantName}</strong>
             <div class="order-admin-id">${o.id} • ${o.userEmail || "customer"}</div>
           </div>
-          <span class="order-badge ${o.status}">${STATUS_LABELS[o.status]}</span>
+          <span class="order-badge ${o.status}">${STATUS_LABELS[o.status] || o.status}</span>
         </div>
         <div class="order-admin-items">
-          ${o.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>")}
+          ${(o.items || []).map(i => `${i.name} × ${i.quantity}`).join("<br/>")}
         </div>
         <div class="order-admin-address">
-          <strong>${o.address.name} · ${o.address.phone}</strong><br/>
-          ${o.address.address}
+          <strong>${o.address?.name || "Customer"} · ${o.address?.phone || ""}</strong><br/>
+          ${o.address?.address || ""}
         </div>
         <div class="order-admin-meta">
           <span>${dt(o.createdAt)}</span>
           <strong>${money(o.grandTotal)}</strong>
         </div>
         <div class="order-status-actions">
-          ${nextStatuses.map(s => `
-            <button class="status-btn" data-order="${o.id}" data-status="${s}">
-              ${s === nextStatuses[0] ? "✓ " : ""}${STATUS_LABELS[s]}
-            </button>
-          `).join("")}
+          ${actionHtml}
         </div>
       </div>`;
   }).join("");
@@ -292,7 +295,6 @@ function renderAssignedOrders(orders) {
 $("refreshAssigned").addEventListener("click", loadAssignedOrders);
 
 // ===== AVAILABLE ORDERS =====
-// ===== AVAILABLE ORDERS =====
 async function loadAvailableOrders() {
   try {
     const data = await api("/riders/orders");
@@ -300,7 +302,6 @@ async function loadAvailableOrders() {
     renderAvailableOrders(availableOrders);
   } catch (e) { showToast(e.message, 2200); }
 }
-
 
 function renderAvailableOrders(orders) {
   const el = $("availableOrders");
@@ -319,14 +320,14 @@ function renderAvailableOrders(orders) {
           <strong>${o.restaurantName}</strong>
           <div class="order-admin-id">${o.id}</div>
         </div>
-        <span class="order-badge ${o.status}">${STATUS_LABELS[o.status]}</span>
+        <span class="order-badge ${o.status}">${STATUS_LABELS[o.status] || o.status}</span>
       </div>
       <div class="order-admin-items">
-        ${o.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>")}
+        ${(o.items || []).map(i => `${i.name} × ${i.quantity}`).join("<br/>")}
       </div>
       <div class="order-admin-address">
-        <strong>${o.address.name} · ${o.address.phone}</strong><br/>
-        ${o.address.address}
+        <strong>${o.address?.name || "Customer"} · ${o.address?.phone || ""}</strong><br/>
+        ${o.address?.address || ""}
       </div>
       <div class="order-admin-meta">
         <span>${dt(o.createdAt)}</span>
@@ -342,7 +343,7 @@ function renderAvailableOrders(orders) {
     btn.addEventListener("click", async () => {
       try {
         await api(`/riders/orders/${btn.dataset.accept}/accept`, { method: "POST" });
-        showToast("Order accepted!");
+        showToast("Order accepted! Check My Deliveries.");
         await Promise.all([loadAssignedOrders(), loadAvailableOrders()]);
       } catch (e) { showToast(e.message, 2200); }
     });
@@ -352,38 +353,87 @@ function renderAvailableOrders(orders) {
 // ===== FEEDBACK =====
 async function loadRiderFeedback() {
   try {
-    const { feedback, stats } = await api("/riders/feedback");
+    const data = await api("/riders/feedback");
+    const feedback = data.feedback || [];
+    const avg = data.averageRiderRating ?? 0;
+    const total = data.totalFeedback ?? feedback.length;
+
     const statsEl = $("riderFeedbackStats");
     if (statsEl) {
       statsEl.innerHTML = `
-        <div class="stat-card">
-          <div class="stat-icon blue"><i class="fas fa-star"></i></div>
-          <div class="stat-value">${stats?.avgRating ?? "0.0"}</div>
-          <div class="stat-label">Avg Rating</div>
+        <div class="stat-card" style="background:linear-gradient(135deg,#fef3c7,#fde68a);border:1px solid #fcd34d;">
+          <div class="stat-icon" style="background:#f59e0b;color:#fff;"><i class="fas fa-star"></i></div>
+          <div class="stat-value" style="color:#92400e;">${Number(avg).toFixed(1)}</div>
+          <div class="stat-label" style="color:#78350f;">Avg Rider Rating</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-icon green"><i class="fas fa-thumbs-up"></i></div>
-          <div class="stat-value">${stats?.total ?? 0}</div>
-          <div class="stat-label">Total Reviews</div>
+        <div class="stat-card" style="background:linear-gradient(135deg,#dcfce7,#bbf7d0);border:1px solid #86efac;">
+          <div class="stat-icon" style="background:#16a34a;color:#fff;"><i class="fas fa-thumbs-up"></i></div>
+          <div class="stat-value" style="color:#166534;">${total}</div>
+          <div class="stat-label" style="color:#14532d;">Total Reviews</div>
+        </div>
+        <div class="stat-card" style="background:linear-gradient(135deg,#e0f2fe,#bae6fd);border:1px solid #7dd3fc;">
+          <div class="stat-icon" style="background:#0284c7;color:#fff;"><i class="fas fa-smile"></i></div>
+          <div class="stat-value" style="color:#075985;">${feedback.length ? Math.round((feedback.filter(f => f.riderRating >= 4).length / feedback.length) * 100) : 0}%</div>
+          <div class="stat-label" style="color:#0c4a6e;">4★ & 5★ Rate</div>
         </div>`;
     }
+
     const listEl = $("riderFeedbackList");
-    if (listEl) {
-      if (!feedback || feedback.length === 0) {
-        listEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:2rem;color:#64748b;">No feedback yet</div>`;
-      } else {
-        listEl.innerHTML = feedback.map(f => `
-          <div class="order-admin-card">
-            <div class="order-admin-top">
-              <strong>${f.restaurantName || "Order"}</strong>
-              <span>${"★".repeat(f.rider_rating)}${"☆".repeat(5 - f.rider_rating)}</span>
-            </div>
-            <p style="font-size:0.85rem;color:#475569;">${f.comment || "(no comment)"}</p>
-            <div class="order-admin-meta"><span>${dt(f.created_at * 1000)}</span></div>
-          </div>`).join("");
-      }
+    if (!listEl) return;
+
+    if (feedback.length === 0) {
+      listEl.innerHTML = `
+        <div style="grid-column:1/-1;text-align:center;padding:3rem 1rem;background:#fff;border:1px dashed #cbd5e1;border-radius:16px;color:#64748b;">
+          <i class="fas fa-comment-slash" style="font-size:2.2rem;opacity:0.45;margin-bottom:0.6rem;display:block;color:#94a3b8;"></i>
+          <strong style="display:block;color:#334155;margin-bottom:0.25rem;">No feedback yet</strong>
+          <small>Customer ratings will appear here after you deliver orders.</small>
+        </div>`;
+      return;
     }
-  } catch (e) { /* ignore if endpoint not implemented */ }
+
+    listEl.innerHTML = feedback.map(f => {
+      const r = Number(f.riderRating) || 0;
+      const fr = Number(f.foodRating) || 0;
+      const initials = (f.customerName || "C").trim().charAt(0).toUpperCase();
+      const tone = r >= 4 ? { bg:"#ecfdf5", border:"#a7f3d0", badge:"#16a34a", text:"#065f46" }
+                 : r === 3 ? { bg:"#fffbeb", border:"#fde68a", badge:"#d97706", text:"#78350f" }
+                 : { bg:"#fef2f2", border:"#fecaca", badge:"#dc2626", text:"#7f1d1d" };
+
+      return `
+        <div class="order-admin-card" style="border:1px solid ${tone.border};background:${tone.bg};border-radius:14px;padding:1rem;box-shadow:0 2px 10px rgba(15,23,42,0.04);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;margin-bottom:0.5rem;">
+            <div style="display:flex;align-items:center;gap:0.55rem;">
+              <div style="width:38px;height:38px;border-radius:50%;background:${tone.badge};color:#fff;display:grid;place-items:center;font-weight:700;font-size:0.9rem;flex-shrink:0;">
+                ${initials}
+              </div>
+              <div>
+                <strong style="font-size:0.92rem;color:#0f172a;">${f.customerName || "Customer"}</strong>
+                <div style="font-size:0.72rem;color:#64748b;">${f.restaurantName || "Order"}</div>
+              </div>
+            </div>
+            <span style="background:${tone.badge};color:#fff;padding:0.2rem 0.6rem;border-radius:20px;font-size:0.75rem;font-weight:700;display:inline-flex;align-items:center;gap:0.25rem;">
+              <i class="fas fa-star"></i> ${r}/5
+            </span>
+          </div>
+
+          <div style="display:flex;gap:0.4rem;margin-bottom:0.5rem;font-size:0.95rem;color:#f59e0b;">
+            ${"★".repeat(r)}<span style="color:#cbd5e1;">${"★".repeat(5 - r)}</span>
+          </div>
+
+          <p style="font-size:0.84rem;color:#334155;margin:0.35rem 0 0.6rem;line-height:1.45;">
+            <i class="fas fa-quote-left" style="color:${tone.badge};opacity:0.6;margin-right:0.3rem;"></i>
+            ${f.comment || "<em>No comment left by customer</em>"}
+          </p>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid ${tone.border};padding-top:0.5rem;margin-top:0.4rem;font-size:0.72rem;color:#64748b;">
+            <span><i class="fas fa-utensils" style="margin-right:0.25rem;"></i>Food: ${fr}/5</span>
+            <span><i class="far fa-clock" style="margin-right:0.25rem;"></i>${dt(f.createdAt)}</span>
+          </div>
+        </div>`;
+    }).join("");
+  } catch (e) {
+    console.warn("Feedback load failed:", e.message);
+  }
 }
 
 $("refreshFeedback").addEventListener("click", loadRiderFeedback);
