@@ -146,8 +146,8 @@ const seedRestaurants = db.transaction(() => {
 seedRestaurants();
 
 // ===== Admin user (upsert with role) =====
-const ADMIN_EMAIL = "admin@foodkart.com";
-const ADMIN_PASSWORD = "admin123";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@foodkart.com";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "Admin#2026!Fk";
 
 const existingAdmin = db.prepare(
   "SELECT id FROM users WHERE lower(email) = lower(?)"
@@ -168,8 +168,8 @@ if (existingAdmin) {
 }
 
 // ===== Rider user (upsert with role='rider') =====
-const RIDER_EMAIL = "rider@foodkart.com";
-const RIDER_PASSWORD = "rider123";
+const RIDER_EMAIL = process.env.RIDER_EMAIL || "rider@foodkart.com";
+const RIDER_PASSWORD = process.env.RIDER_PASSWORD || "Rider#2026!Fk";
 
 const existingRider = db.prepare(
   "SELECT id FROM users WHERE lower(email) = lower(?)"
