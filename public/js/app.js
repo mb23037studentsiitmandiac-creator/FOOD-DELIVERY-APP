@@ -813,11 +813,45 @@ function openCheckout() {
   setTimeout(() => {
     if (!deliveryMapCtl) {
       deliveryMapCtl = MapHelper.createDeliveryMap("map", (lat, lng) => {
-        pinnedLat = lat; pinnedLng = lng;
+        pinnedLat = lat;
+        pinnedLng = lng;
       });
-      deliveryMapCtl.setUserLocation(pinnedLat, pinnedLng);
     } else {
       deliveryMapCtl.map.invalidateSize();
+    }
+
+    // Automatically detect user's current location for the delivery pin
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          pinnedLat = lat;
+          pinnedLng = lng;
+
+          if (deliveryMapCtl) deliveryMapCtl.movePin(lat, lng);
+
+          const addrInput = $("deliveryAddress");
+          if (addrInput && !addrInput.value.trim()) {
+            try {
+              const res = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
+              );
+              const data = await res.json();
+              if (data && data.display_name) {
+                addrInput.value = data.display_name.split(",").slice(0, 3).join(", ");
+              }
+            } catch {}
+          }
+        },
+        () => {
+          // Permission denied or unavailable → fall back to saved location
+          deliveryMapCtl.setUserLocation(pinnedLat, pinnedLng);
+          showToast("Location permission denied — click the map to pin manually", 3000);
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    } else {
       deliveryMapCtl.setUserLocation(pinnedLat, pinnedLng);
     }
   }, 150);

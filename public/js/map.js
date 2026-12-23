@@ -4,7 +4,7 @@ const MapHelper = {
   OSRM_BASE: "https://router.project-osrm.org/route/v1/driving",
 
   // Fetch driving route from OSRM
-  // Returns { distance (km), duration (min), geometry (array of [lat,lng]) } or null
+  // Returns { distanceKm, durationMin, geometry } or null
   async fetchRoute(from, to) {
     try {
       const url = `${this.OSRM_BASE}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
@@ -71,6 +71,12 @@ const MapHelper = {
         placeUserPin(lat, lng);
         map.setView([lat, lng], 14);
       },
+      // Move pin programmatically (used when GPS location is detected)
+      movePin(lat, lng) {
+        placeUserPin(lat, lng);
+        map.setView([lat, lng], 15);
+        if (onPinCallback) onPinCallback(lat, lng);
+      },
       getUserLocation() {
         return userMarker ? userMarker.getLatLng() : null;
       }
@@ -121,10 +127,7 @@ const MapHelper = {
     );
     map.fitBounds(bounds.pad(0.3));
 
-    // Route polyline (will be populated by setRoute)
     let routeLine = null;
-
-    // Fallback simulated rider animation
     let progress = 0;
     const totalSteps = 60;
     let animating = false;
@@ -136,9 +139,7 @@ const MapHelper = {
       const lat = restaurant.lat + (deliveryLat - restaurant.lat) * t;
       const lng = restaurant.lng + (deliveryLng - restaurant.lng) * t;
       riderMarker.setLatLng([lat, lng]);
-      if (t < 1) {
-        requestAnimationFrame(moveRider);
-      }
+      if (t < 1) requestAnimationFrame(moveRider);
     };
 
     return {
@@ -158,21 +159,18 @@ const MapHelper = {
         riderMarker.setLatLng([lat, lng]);
       },
 
-      // Draw the driving route + return ETA
       async loadRoute() {
         const route = await MapHelper.fetchRoute(
           { lat: restaurant.lat, lng: restaurant.lng },
           { lat: deliveryLat, lng: deliveryLng }
         );
         if (!route) {
-          // Fallback to straight line
           if (!routeLine) {
             routeLine = L.polyline(
               [[restaurant.lat, restaurant.lng], [deliveryLat, deliveryLng]],
               { color: "#e23744", weight: 4, opacity: 0.65, dashArray: "8 8" }
             ).addTo(map);
           }
-          // Straight-line distance
           const dLat = deliveryLat - restaurant.lat;
           const dLng = deliveryLng - restaurant.lng;
           const straightKm = Math.sqrt(dLat * dLat + dLng * dLng) * 111;
@@ -183,7 +181,6 @@ const MapHelper = {
           };
         }
 
-        // Draw actual route
         if (routeLine) map.removeLayer(routeLine);
         routeLine = L.polyline(route.geometry, {
           color: "#e23744",
@@ -192,13 +189,10 @@ const MapHelper = {
           lineJoin: "round"
         }).addTo(map);
 
-        // Fit bounds to route
         map.fitBounds(routeLine.getBounds().pad(0.15));
-
         return route;
       },
 
-      // Clear route (when modal closes)
       clearRoute() {
         if (routeLine) {
           map.removeLayer(routeLine);
