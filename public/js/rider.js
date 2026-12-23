@@ -1,20 +1,28 @@
 // ===== Rider Panel logic =====
-const TOKEN_KEY = "foodkart_rider_token";
+const TOKEN_KEY = (() => {
+  if (location.pathname.startsWith("/admin")) return "foodkart_admin_token";
+  if (location.pathname.startsWith("/owner")) return "foodkart_owner_token";
+  if (location.pathname.startsWith("/rider")) return "foodkart_rider_token";
+  return "foodkart_customer_token";
+})();
+
 const $ = (id) => document.getElementById(id);
 
-let currentRider = null;
-let gpsWatchId = null;
-let isOnline = true;
-let socket = null;
+let riderUser = null;
+let online = true;
+let assignedOrders = [];
+let availableOrders = [];
+let currentTab = "assigned";
 
 function token() { return localStorage.getItem(TOKEN_KEY); }
 
-function showToast(msg, d = 2000) {
+function showToast(msg, duration = 2200) {
   const el = $("adminToast");
+  if (!el) return;
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove("show"), d);
+  showToast._t = setTimeout(() => el.classList.remove("show"), duration);
 }
 
 async function api(path, { method = "GET", body } = {}) {
@@ -23,7 +31,8 @@ async function api(path, { method = "GET", body } = {}) {
   const res = await fetch("/api" + path, {
     method, headers, body: body ? JSON.stringify(body) : undefined
   });
-  const data = await res.json().catch(() => null);
+  let data = null;
+  try { data = await res.json(); } catch {}
   if (!res.ok) throw new Error((data && data.error) || `Error ${res.status}`);
   return data;
 }
@@ -31,26 +40,10 @@ async function api(path, { method = "GET", body } = {}) {
 const money = (n) => `$${Number(n).toFixed(2)}`;
 const dt = (ms) => new Date(ms).toLocaleString();
 
-// ===== HELPER: resize + convert image to data URL =====
-function fileToDataUrl(file, maxSize = 240) {
+function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        let w = img.width, h = img.height;
-        if (w > h) { if (w > maxSize) { h = h * maxSize / w; w = maxSize; } }
-        else { if (h > maxSize) { w = w * maxSize / h; h = maxSize; } }
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.onerror = reject;
-      img.src = e.target.result;
-    };
+    reader.onload = () => resolve(reader.result);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
@@ -64,8 +57,10 @@ $("tabRiderLogin").addEventListener("click", () => {
   $("tabRiderSignup").style.color = "#64748b";
   $("riderLoginForm").classList.remove("hidden");
   $("riderSignupForm").classList.add("hidden");
-  $("riderAuthHint").style.display = "block";
+  const hint = $("riderAuthHint");
+  if (hint) hint.style.display = "block";
 });
+
 $("tabRiderSignup").addEventListener("click", () => {
   $("tabRiderSignup").style.background = "#e23744";
   $("tabRiderSignup").style.color = "#fff";
@@ -73,7 +68,8 @@ $("tabRiderSignup").addEventListener("click", () => {
   $("tabRiderLogin").style.color = "#64748b";
   $("riderSignupForm").classList.remove("hidden");
   $("riderLoginForm").classList.add("hidden");
-  $("riderAuthHint").style.display = "none";
+  const hint = $("riderAuthHint");
+  if (hint) hint.style.display = "none";
 });
 
 // ===== PHOTO PREVIEW =====
@@ -95,21 +91,18 @@ if (photoInput) {
 // ===== LOGIN =====
 $("riderLoginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const email = $("riderEmail").value.trim();
+  const password = $("riderPassword").value;
   try {
-    const res = await api("/auth/login", {
-      method: "POST",
-      body: { email: $("riderEmail").value.trim(), password: $("riderPassword").value }
-    });
+    const res = await api("/auth/login", { method: "POST", body: { email, password } });
     if (res.user.role !== "rider") {
       showToast("Not a rider account", 2200);
       return;
     }
     localStorage.setItem(TOKEN_KEY, res.token);
-    showToast("Welcome, Rider!");
+    showToast("Welcome back, Rider!");
     await enterRider(res.user);
-  } catch (err) {
-    showToast(err.message, 2200);
-  }
+  } catch (err) { showToast(err.message, 2200); }
 });
 
 // ===== SIGNUP =====
@@ -118,38 +111,278 @@ $("riderSignupForm").addEventListener("submit", async (e) => {
   const name = $("riderSignupName").value.trim();
   const email = $("riderSignupEmail").value.trim();
   const phone = $("riderSignupPhone").value.trim();
-  const password = $("riderSignupPassword").value;
   const vehicleType = $("riderSignupVehicle").value;
   const vehicleNumber = $("riderSignupVehicleNumber").value.trim();
+  const password = $("riderSignupPassword").value;
+  const photoInputEl = $("riderSignupPhoto");
 
-  const photoFile = $("riderSignupPhoto").files[0];
-  if (!photoFile) return showToast("Please upload a profile photo", 2200);
-
-  let profileImage = null;
-  try {
-    profileImage = await fileToDataUrl(photoFile);
-  } catch {
-    return showToast("Failed to process photo", 2200);
-  }
-
-  if (name.length < 2) return showToast("Enter full name", 2000);
-  if (!/^\S+@\S+\.\S+$/.test(email)) return showToast("Enter valid email", 2000);
-  if (password.length < 6) return showToast("Password must be at least 6 chars", 2000);
+  if (name.length < 2) return showToast("Enter your full name", 2000);
+  if (!/^\S+@\S+\.\S+$/.test(email)) return showToast("Enter a valid email", 2000);
+  if (password.length < 6) return showToast("Password must be at least 6 characters", 2000);
+  if (!photoInputEl.files[0]) return showToast("Please upload a profile photo", 2000);
 
   try {
+    const profileImage = await fileToDataUrl(photoInputEl.files[0]);
     const res = await api("/auth/signup", {
       method: "POST",
-      body: { name, email, phone, password, role: "rider", vehicleType, vehicleNumber, profileImage }
+      body: {
+        name, email, phone, password,
+        role: "rider",
+        vehicle_type: vehicleType,
+        vehicle_number: vehicleNumber,
+        profile_image: profileImage
+      }
     });
     localStorage.setItem(TOKEN_KEY, res.token);
-    showToast("Account created! Welcome, Rider!");
+    showToast("Welcome to the team, Rider!");
     await enterRider(res.user);
-  } catch (err) {
-    showToast(err.message, 2200);
-  }
+  } catch (err) { showToast(err.message, 2200); }
 });
 
-// ===== ENTER RIDER PANEL =====
+// ===== LOGOUT =====
+$("riderLogout").addEventListener("click", () => {
+  localStorage.removeItem(TOKEN_KEY);
+  showToast("Logged out");
+  setTimeout(() => location.reload(), 500);
+});
+
+// ===== SHELL =====
+async function enterRider(user) {
+  riderUser = user;
+  $("riderAuth").classList.add("hidden");
+  $("riderShell").classList.remove("hidden");
+  $("riderName").textContent = user.name || "Rider";
+  $("riderVehicle").textContent = [user.vehicle_type, user.vehicle_number].filter(Boolean).join(" · ");
+
+  if (user.profile_image) {
+    $("riderAvatar").style.backgroundImage = `url('${user.profile_image}')`;
+    $("riderAvatar").innerHTML = "";
+  }
+
+  try {
+    const socket = window.io();
+    socket.emit("join", user.id);
+    socket.emit("rider:online", { riderId: user.id, online });
+    socket.on("order:new", (payload) => {
+      if (online) {
+        showToast(`🔔 New order available: ${payload.orderId}`, 3000);
+        loadAvailableOrders();
+      }
+    });
+  } catch {}
+
+  await Promise.all([loadAssignedOrders(), loadAvailableOrders(), loadRiderFeedback()]);
+}
+
+// ===== TABS =====
+document.querySelectorAll(".nav-item").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.querySelectorAll(".admin-section").forEach(s => s.classList.add("hidden"));
+    $("tab-" + tab).classList.remove("hidden");
+    currentTab = tab;
+    if (tab === "assigned") await loadAssignedOrders();
+    else if (tab === "available") await loadAvailableOrders();
+    else if (tab === "feedback") await loadRiderFeedback();
+  });
+});
+
+// ===== ONLINE TOGGLE =====
+$("onlineToggle").addEventListener("click", async () => {
+  online = !online;
+  const btn = $("onlineToggle");
+  if (online) {
+    btn.style.borderColor = "#16a34a";
+    btn.style.background = "#dcfce7";
+    btn.style.color = "#15803d";
+    btn.innerHTML = '<i class="fas fa-toggle-on"></i> Online';
+    showToast("You are now online");
+  } else {
+    btn.style.borderColor = "#94a3b8";
+    btn.style.background = "#f1f5f9";
+    btn.style.color = "#64748b";
+    btn.innerHTML = '<i class="fas fa-toggle-off"></i> Offline';
+    showToast("You are now offline");
+  }
+  try {
+    const socket = window.io();
+    if (socket && riderUser) {
+      socket.emit("rider:online", { riderId: riderUser.id, online });
+    }
+  } catch {}
+});
+
+// ===== ASSIGNED ORDERS =====
+async function loadAssignedOrders() {
+  try {
+    const { orders } = await api("/riders/orders");
+    assignedOrders = orders || [];
+    renderAssignedOrders(assignedOrders);
+  } catch (e) { showToast(e.message, 2200); }
+}
+
+const STATUS_FLOW = ["placed", "confirmed", "preparing", "ontheway", "delivered"];
+const STATUS_LABELS = {
+  placed: "Placed", confirmed: "Confirmed", preparing: "Preparing",
+  ontheway: "On the way", delivered: "Delivered"
+};
+
+function renderAssignedOrders(orders) {
+  const el = $("assignedOrders");
+  if (!el) return;
+  if (orders.length === 0) {
+    el.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:3rem;color:#64748b;">
+      <i class="fas fa-motorcycle" style="font-size:2rem;opacity:0.4;margin-bottom:0.7rem;display:block;"></i>
+      No assigned orders yet
+    </div>`;
+    return;
+  }
+  el.innerHTML = orders.map(o => {
+    const currentIdx = STATUS_FLOW.indexOf(o.status);
+    const nextStatuses = STATUS_FLOW.slice(currentIdx + 1);
+    return `
+      <div class="order-admin-card">
+        <div class="order-admin-top">
+          <div>
+            <strong>${o.restaurantName}</strong>
+            <div class="order-admin-id">${o.id} • ${o.userEmail || "customer"}</div>
+          </div>
+          <span class="order-badge ${o.status}">${STATUS_LABELS[o.status]}</span>
+        </div>
+        <div class="order-admin-items">
+          ${o.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>")}
+        </div>
+        <div class="order-admin-address">
+          <strong>${o.address.name} · ${o.address.phone}</strong><br/>
+          ${o.address.address}
+        </div>
+        <div class="order-admin-meta">
+          <span>${dt(o.createdAt)}</span>
+          <strong>${money(o.grandTotal)}</strong>
+        </div>
+        <div class="order-status-actions">
+          ${nextStatuses.map(s => `
+            <button class="status-btn" data-order="${o.id}" data-status="${s}">
+              ${s === nextStatuses[0] ? "✓ " : ""}${STATUS_LABELS[s]}
+            </button>
+          `).join("")}
+        </div>
+      </div>`;
+  }).join("");
+
+  el.querySelectorAll(".status-btn[data-order]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      try {
+        await api(`/riders/orders/${btn.dataset.order}/status`, {
+          method: "PATCH", body: { status: btn.dataset.status }
+        });
+        showToast(`Order → ${STATUS_LABELS[btn.dataset.status]}`);
+        await loadAssignedOrders();
+      } catch (e) { showToast(e.message, 2200); }
+    });
+  });
+}
+
+$("refreshAssigned").addEventListener("click", loadAssignedOrders);
+
+// ===== AVAILABLE ORDERS =====
+async function loadAvailableOrders() {
+  try {
+    const { orders } = await api("/riders/available");
+    availableOrders = orders || [];
+    renderAvailableOrders(availableOrders);
+  } catch (e) { showToast(e.message, 2200); }
+}
+
+function renderAvailableOrders(orders) {
+  const el = $("availableOrders");
+  if (!el) return;
+  if (orders.length === 0) {
+    el.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:3rem;color:#64748b;">
+      <i class="fas fa-box-open" style="font-size:2rem;opacity:0.4;margin-bottom:0.7rem;display:block;"></i>
+      No available orders right now
+    </div>`;
+    return;
+  }
+  el.innerHTML = orders.map(o => `
+    <div class="order-admin-card">
+      <div class="order-admin-top">
+        <div>
+          <strong>${o.restaurantName}</strong>
+          <div class="order-admin-id">${o.id}</div>
+        </div>
+        <span class="order-badge ${o.status}">${STATUS_LABELS[o.status]}</span>
+      </div>
+      <div class="order-admin-items">
+        ${o.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>")}
+      </div>
+      <div class="order-admin-address">
+        <strong>${o.address.name} · ${o.address.phone}</strong><br/>
+        ${o.address.address}
+      </div>
+      <div class="order-admin-meta">
+        <span>${dt(o.createdAt)}</span>
+        <strong>${money(o.grandTotal)}</strong>
+      </div>
+      <div class="order-status-actions">
+        <button class="status-btn" data-accept="${o.id}">Accept Delivery</button>
+      </div>
+    </div>
+  `).join("");
+
+  el.querySelectorAll("[data-accept]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      try {
+        await api(`/riders/orders/${btn.dataset.accept}/accept`, { method: "POST" });
+        showToast("Order accepted!");
+        await Promise.all([loadAssignedOrders(), loadAvailableOrders()]);
+      } catch (e) { showToast(e.message, 2200); }
+    });
+  });
+}
+
+// ===== FEEDBACK =====
+async function loadRiderFeedback() {
+  try {
+    const { feedback, stats } = await api("/riders/feedback");
+    const statsEl = $("riderFeedbackStats");
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon blue"><i class="fas fa-star"></i></div>
+          <div class="stat-value">${stats?.avgRating ?? "0.0"}</div>
+          <div class="stat-label">Avg Rating</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green"><i class="fas fa-thumbs-up"></i></div>
+          <div class="stat-value">${stats?.total ?? 0}</div>
+          <div class="stat-label">Total Reviews</div>
+        </div>`;
+    }
+    const listEl = $("riderFeedbackList");
+    if (listEl) {
+      if (!feedback || feedback.length === 0) {
+        listEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:2rem;color:#64748b;">No feedback yet</div>`;
+      } else {
+        listEl.innerHTML = feedback.map(f => `
+          <div class="order-admin-card">
+            <div class="order-admin-top">
+              <strong>${f.restaurantName || "Order"}</strong>
+              <span>${"★".repeat(f.rider_rating)}${"☆".repeat(5 - f.rider_rating)}</span>
+            </div>
+            <p style="font-size:0.85rem;color:#475569;">${f.comment || "(no comment)"}</p>
+            <div class="order-admin-meta"><span>${dt(f.created_at * 1000)}</span></div>
+          </div>`).join("");
+      }
+    }
+  } catch (e) { /* ignore if endpoint not implemented */ }
+}
+
+$("refreshFeedback").addEventListener("click", loadRiderFeedback);
+
+// ===== INIT =====
 async function initRider() {
   if (token()) {
     try {
@@ -161,299 +394,5 @@ async function initRider() {
   $("riderAuth").classList.remove("hidden");
   $("riderShell").classList.add("hidden");
 }
-
-async function enterRider(user) {
-  currentRider = user;
-  $("riderAuth").classList.add("hidden");
-  $("riderShell").classList.remove("hidden");
-  $("riderName").textContent = user.name || "Rider";
-  const vt = user.vehicle_type || "Bike";
-  const vn = user.vehicle_number ? ` · ${user.vehicle_number}` : "";
-  $("riderVehicle").textContent = `${vt}${vn}`;
-
-  const avatarEl = $("riderAvatar");
-  if (avatarEl && user.profile_image) {
-    avatarEl.style.backgroundImage = `url('${user.profile_image}')`;
-    avatarEl.innerHTML = "";
-  }
-
-  try {
-    socket = window.io();
-    socket.emit("join", user.id);
-
-    socket.on("order:status", () => loadOrders());
-
-    socket.on("order:available", (payload) => {
-      if (isOnline) {
-        showToast(`🔔 New order from ${payload.restaurantName}!`, 3000);
-        loadOrders();
-      }
-    });
-
-    socket.on("riders:count", (c) => {
-      $("ridersOnlineCount").textContent = `${c} rider${c === 1 ? "" : "s"} online`;
-    });
-
-    goOnline();
-  } catch (err) { console.error(err); }
-
-  await loadOrders();
-}
-
-function goOnline() {
-  isOnline = true;
-  $("onlineToggle").style.background = "#dcfce7";
-  $("onlineToggle").style.color = "#15803d";
-  $("onlineToggle").style.borderColor = "#16a34a";
-  $("onlineToggle").innerHTML = '<i class="fas fa-circle" style="font-size:0.6rem;"></i> Online';
-  if (socket) socket.emit("rider:online", currentRider.id);
-}
-
-function goOffline() {
-  isOnline = false;
-  $("onlineToggle").style.background = "#f1f5f9";
-  $("onlineToggle").style.color = "#64748b";
-  $("onlineToggle").style.borderColor = "#cbd5e1";
-  $("onlineToggle").innerHTML = '<i class="fas fa-circle" style="font-size:0.6rem;"></i> Offline';
-  if (socket) socket.emit("rider:offline");
-}
-
-$("onlineToggle").addEventListener("click", () => {
-  if (isOnline) goOffline(); else goOnline();
-});
-
-$("riderLogout").addEventListener("click", () => {
-  goOffline();
-  localStorage.removeItem(TOKEN_KEY);
-  stopGpsTracking();
-  location.reload();
-});
-
-document.querySelectorAll(".nav-item").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    document.querySelectorAll(".admin-section").forEach(s => s.classList.add("hidden"));
-    $("tab-" + btn.dataset.tab).classList.remove("hidden");
-    if (btn.dataset.tab === "feedback") loadFeedback();
-  });
-});
-
-async function loadOrders() {
-  try {
-    const { assigned, available } = await api("/riders/orders");
-    renderAssigned(assigned);
-    renderAvailable(available);
-    if (assigned.length > 0) startGpsTracking(assigned[0].id);
-    else stopGpsTracking();
-  } catch (e) {
-    showToast(e.message, 2200);
-  }
-}
-
-function renderAssigned(orders) {
-  const el = $("assignedOrders");
-  if (!orders.length) {
-    el.innerHTML = `<div style="padding:2rem;color:#64748b;text-align:center;grid-column:1/-1;font-size:0.9rem;">
-      No active deliveries. Accept an order from the "Available Orders" tab.
-    </div>`;
-    return;
-  }
-
-  el.innerHTML = orders.map(o => `
-    <div class="order-admin-card">
-      <div class="order-admin-top">
-        <div>
-          <strong>${o.restaurantName}</strong>
-          <div class="order-admin-id">${o.id} • ${o.userEmail}</div>
-        </div>
-        <span class="order-badge ${o.status}">${o.status}</span>
-      </div>
-
-      <div class="order-admin-items">
-        ${o.items.map(i => `${i.name} × ${i.quantity}`).join(", ")}
-      </div>
-
-      <div class="order-admin-address">
-        <strong>📍 Drop: ${o.address.name} · ${o.address.phone}</strong>
-        ${o.address.address}
-      </div>
-
-      <div class="order-admin-meta">
-        <span>${dt(o.createdAt)}</span>
-        <strong>${money(o.grandTotal)}</strong>
-      </div>
-
-      <div class="order-status-actions">
-        ${o.status !== "ontheway" ? `<button class="status-btn" data-order="${o.id}" data-status="ontheway"><i class="fas fa-motorcycle"></i> Picked Up / On the Way</button>` : ""}
-        ${o.status !== "delivered" ? `<button class="status-btn" data-order="${o.id}" data-status="delivered"><i class="fas fa-check"></i> Delivered</button>` : ""}
-      </div>
-    </div>
-  `).join("");
-
-  el.querySelectorAll(".status-btn[data-order]").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      try {
-        await api(`/riders/orders/${btn.dataset.order}/status`, {
-          method: "PATCH", body: { status: btn.dataset.status }
-        });
-        showToast(`Order marked as ${btn.dataset.status}`);
-        await loadOrders();
-      } catch (e) { showToast(e.message, 2200); }
-    });
-  });
-}
-
-function renderAvailable(orders) {
-  const el = $("availableOrders");
-  if (!orders.length) {
-    el.innerHTML = `<div style="padding:2rem;color:#64748b;text-align:center;grid-column:1/-1;font-size:0.9rem;">
-      No available orders right now.
-    </div>`;
-    return;
-  }
-
-  el.innerHTML = orders.map(o => `
-    <div class="order-admin-card">
-      <div class="order-admin-top">
-        <div>
-          <strong>${o.restaurantName}</strong>
-          <div class="order-admin-id">${o.id} • ${o.userEmail}</div>
-        </div>
-        <span class="order-badge ${o.status}">${o.status}</span>
-      </div>
-
-      <div class="order-admin-address">
-        <strong>📍 Drop: ${o.address.name} · ${o.address.phone}</strong>
-        ${o.address.address}
-      </div>
-
-      <div class="order-admin-meta">
-        <span>${dt(o.createdAt)}</span>
-        <strong>${money(o.grandTotal)}</strong>
-      </div>
-
-      <div class="order-status-actions">
-        <button class="status-btn" data-accept="${o.id}">
-          <i class="fas fa-hand-paper"></i> Accept Order
-        </button>
-      </div>
-    </div>
-  `).join("");
-
-  el.querySelectorAll("[data-accept]").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      try {
-        await api(`/riders/orders/${btn.dataset.accept}/accept`, { method: "POST" });
-        showToast("Order accepted! Go to My Deliveries.");
-        await loadOrders();
-        document.querySelector('.nav-item[data-tab="assigned"]').click();
-      } catch (e) {
-        showToast(e.message, 2500);
-        await loadOrders();
-      }
-    });
-  });
-}
-
-// ===== LOAD FEEDBACK =====
-async function loadFeedback() {
-  try {
-    const { feedback, averageRiderRating, totalFeedback } = await api("/riders/feedback");
-    renderFeedbackStats(totalFeedback, averageRiderRating);
-    renderFeedbackList(feedback);
-  } catch (e) {
-    showToast(e.message || "Failed to load feedback", 2200);
-  }
-}
-
-function renderFeedbackStats(total, avg) {
-  $("riderFeedbackStats").innerHTML = `
-    <div class="stat-card">
-      <div class="stat-icon amber"><i class="fas fa-star"></i></div>
-      <div class="stat-value">${avg ? avg.toFixed(1) : "—"}</div>
-      <div class="stat-label">Average Rider Rating</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon blue"><i class="fas fa-comments"></i></div>
-      <div class="stat-value">${total}</div>
-      <div class="stat-label">Total Feedbacks</div>
-    </div>
-  `;
-}
-
-function renderFeedbackList(feedback) {
-  const el = $("riderFeedbackList");
-  if (!feedback.length) {
-    el.innerHTML = `<div style="padding:2rem;color:#64748b;text-align:center;grid-column:1/-1;font-size:0.9rem;">
-      No feedback yet. Complete a delivery to start receiving ratings!
-    </div>`;
-    return;
-  }
-
-  el.innerHTML = feedback.map(f => `
-    <div class="order-admin-card">
-      <div class="order-admin-top">
-        <div>
-          <strong>${f.customerName}</strong>
-          <div class="order-admin-id">${f.orderId} • ${f.customerEmail}</div>
-        </div>
-        <span class="order-badge delivered">${f.riderRating} ★ Rider</span>
-      </div>
-
-      <div class="order-admin-items">
-        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
-          <span>🍔 Food: <strong>${f.foodRating} ★</strong></span>
-          <span>🛵 Rider: <strong>${f.riderRating} ★</strong></span>
-        </div>
-        <div style="margin-top:0.4rem;color:#334155;">📞 ${f.customerPhone || "—"}</div>
-        <div style="margin-top:0.2rem;color:#64748b;font-size:0.75rem;">🏪 ${f.restaurantName}</div>
-      </div>
-
-      <div class="order-admin-address">
-        <strong>💬 "${f.comment || "(no comment)"}"</strong>
-      </div>
-
-      <div class="order-admin-meta">
-        <span>${new Date(f.createdAt).toLocaleString()}</span>
-        <strong>${f.riderRating}.0 / 5.0</strong>
-      </div>
-    </div>
-  `).join("");
-}
-
-$("refreshFeedback").addEventListener("click", loadFeedback);
-
-// ===== LIVE GPS PUSH =====
-function startGpsTracking(orderId) {
-  if (!navigator.geolocation) return;
-  if (gpsWatchId !== null) return;
-
-  gpsWatchId = navigator.geolocation.watchPosition(
-    async (pos) => {
-      try {
-        await api("/riders/location", {
-          method: "POST",
-          body: {
-            orderId,
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude
-          }
-        });
-      } catch {}
-    },
-    () => {},
-    { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 }
-  );
-}
-
-function stopGpsTracking() {
-  if (gpsWatchId !== null) {
-    navigator.geolocation.clearWatch(gpsWatchId);
-    gpsWatchId = null;
-  }
-}
-
-$("refreshAssigned").addEventListener("click", loadOrders);
 
 initRider();
