@@ -92,7 +92,11 @@ $("ownerLoginForm").addEventListener("submit", async (e) => {
   const email = $("ownerEmail").value.trim();
   const password = $("ownerPassword").value;
   try {
-    const res = await api("/auth/login", { method: "POST", body: { email, password } });
+    // FIX: pass expectedRole: "owner" so backend allows owner login (no 403)
+    const res = await api("/auth/login", {
+      method: "POST",
+      body: { email, password, expectedRole: "owner" }
+    });
     if (res.user.role !== "owner" && !res.user.is_admin) {
       showToast("Not a restaurant owner account", 2200);
       return;
