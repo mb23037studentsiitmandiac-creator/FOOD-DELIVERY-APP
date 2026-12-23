@@ -67,8 +67,6 @@ router.post("/signup", async (req, res) => {
 });
 
 // POST /api/auth/login
-// Customer-facing login endpoint: rejects owner / rider / admin accounts so they
-// cannot log in as customers with the same email & password.
 router.post("/login", async (req, res) => {
   try {
     const { email, password, expectedRole } = req.body || {};
@@ -88,8 +86,7 @@ router.post("/login", async (req, res) => {
 
     const role = user.role || "customer";
 
-    // If the caller explicitly asks for a specific role (e.g. owner dashboard),
-    // enforce it strictly.
+    // If caller explicitly asks for a specific role (e.g. owner dashboard), enforce it strictly
     if (expectedRole) {
       const matches =
         expectedRole === "admin"
@@ -101,20 +98,11 @@ router.post("/login", async (req, res) => {
         });
       }
     } else {
-      // Default (customer login) must reject owner / rider / admin accounts.
+      // Default (customer login) MUST reject owner accounts so they cannot log in as customers.
+      // Admin and Rider are allowed to authenticate here; frontend redirects them to their dashboards.
       if (role === "owner") {
         return res.status(403).json({
           error: "This email is registered as a Restaurant Owner. Please log in from the Owner page."
-        });
-      }
-      if (role === "rider") {
-        return res.status(403).json({
-          error: "This email is registered as a Rider. Please log in from the Rider page."
-        });
-      }
-      if (role === "admin" || user.is_admin) {
-        return res.status(403).json({
-          error: "This email is registered as an Admin. Please log in from the Admin page."
         });
       }
     }
