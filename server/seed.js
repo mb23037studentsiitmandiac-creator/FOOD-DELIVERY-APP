@@ -1,4 +1,5 @@
-// ===== Seeds restaurants, menu items, admin user, rider user, and coupons =====
+// ===== Seeds restaurants, menu items, admin user, rider user, owner user, and coupons =====
+require("dotenv").config();
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const db = require("./db");
@@ -187,6 +188,28 @@ if (existingRider) {
     "INSERT INTO users (name, email, phone, password, role) VALUES (?,?,?,?,?)"
   ).run("Rider Bob", RIDER_EMAIL, "8888888888", hash, "rider");
   console.log("🛵 Rider user created:", RIDER_EMAIL, "/", RIDER_PASSWORD);
+}
+
+// ===== Owner user (upsert with role='owner') =====
+const OWNER_EMAIL = process.env.OWNER_EMAIL || "owner@foodkart.com";
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || "owner123";
+
+const existingOwner = db.prepare(
+  "SELECT id FROM users WHERE lower(email) = lower(?)"
+).get(OWNER_EMAIL);
+
+if (existingOwner) {
+  const hash = bcrypt.hashSync(OWNER_PASSWORD, 10);
+  db.prepare(
+    "UPDATE users SET password = ?, role = 'owner', is_admin = 0 WHERE id = ?"
+  ).run(hash, existingOwner.id);
+  console.log("🍽️ Owner user updated:", OWNER_EMAIL, "/", OWNER_PASSWORD);
+} else {
+  const hash = bcrypt.hashSync(OWNER_PASSWORD, 10);
+  db.prepare(
+    "INSERT INTO users (name, email, phone, password, role) VALUES (?,?,?,?,?)"
+  ).run("Restaurant Owner", OWNER_EMAIL, "7777777777", hash, "owner");
+  console.log("🍽️ Owner user created:", OWNER_EMAIL, "/", OWNER_PASSWORD);
 }
 
 // ===== Seed sample coupons (only if table empty) =====
